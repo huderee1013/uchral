@@ -200,4 +200,45 @@ home=async only=>{
  if(!count)add(app,el("p",only?"Харилцан таалагдсан хүн алга.":"Тохирох хүн алга."));
 };
 </script>
+<script>
+document.head.insertAdjacentHTML("beforeend",`<style>
+body{background:#000!important;color:#f1f1f4;padding-bottom:100px;min-height:100vh}
+h1{text-align:left!important;color:#ff4d94}
+input,textarea,select{background:#26262b;color:#fff;border:0;border-radius:99px}
+button.alt{background:#2c2c32}
+.card{background:#141417;box-shadow:none}
+nav{position:fixed;left:12px;right:12px;bottom:12px;max-width:416px;margin:auto;background:#222227;border-radius:99px;padding:6px;z-index:5}
+nav button{background:none}
+nav button.on{background:#44444c}
+.msg{background:#2c2c32}
+.me{background:#d6246e}
+.stories{display:flex;gap:14px;overflow-x:auto;padding:8px 0}
+.story{flex:none;width:72px;text-align:center;font-size:13px;overflow:hidden}
+.ava{width:64px!important;height:64px;border-radius:50%!important;object-fit:cover;background:#d6246e;display:grid;place-items:center;font-size:26px}
+.card.li{display:grid;grid-template-columns:64px 1fr;column-gap:12px;background:none;padding:8px 0}
+.li .ava{grid-row:span 3}
+.li>button{display:none}
+.li .row button{width:auto;padding:2px 10px;font-size:12px}
+</style>`);
+const prevHome=home;
+home=async only=>{
+ const done=prevHome(only);
+ app.querySelectorAll("nav button")[only?1:0].className="on";
+ await done;
+ if(!only)return;
+ const stories=el("div","","stories");
+ app.querySelectorAll(".card").forEach(card=>{
+  const name=card.querySelector("b").textContent;
+  let ava=card.querySelector("img");
+  if(!ava){ava=el("div",name[0]);card.prepend(ava)}
+  ava.className="ava";card.classList.add("li");
+  const open=card.querySelector(":scope>button");
+  card.onclick=e=>{if(!e.target.closest("button"))open.click()};
+  const s=add(el("div","","story"),ava.cloneNode(true),el("div",name.split(",")[0]));
+  s.onclick=()=>open.click();
+  add(stories,s);
+ });
+ app.querySelector("nav").after(stories);
+};
+</script>
 
