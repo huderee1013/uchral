@@ -131,3 +131,73 @@ app.addEventListener("click",e=>{
  if(e.target.classList.contains("msg")&&t.startsWith("https://meet.jit.si/"))location.href=t;
 });
 </script>
+<script>
+document.head.insertAdjacentHTML("beforeend",`<style>
+body{background:linear-gradient(#ffe3ef,#eef2fb 320px) no-repeat #eef2fb;min-height:100vh}
+h1{font-size:36px;text-align:center}
+.card{box-shadow:0 8px 24px #17204a1f;border-radius:24px}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px}
+select{font:inherit;width:100%;padding:10px;margin:4px 0;border-radius:12px}
+button{border-radius:99px}
+</style>`);
+(()=>{
+ const c=document.createElement("canvas");c.width=c.height=180;
+ const x=c.getContext("2d");x.fillStyle="#d6246e";x.fillRect(0,0,180,180);
+ x.fillStyle="#fff";x.font="bold 110px sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText("У",90,96);
+ document.head.insertAdjacentHTML("beforeend",`<link rel="apple-touch-icon" href="${c.toDataURL()}"><link rel="icon" href="${c.toDataURL()}">`);
+})();
+const pick=(list,val)=>{const s=el("select");list.forEach(([v,t])=>{const o=el("option",t);o.value=v;s.append(o)});s.value=val;return s};
+const pic=u=>{if(!u.photo||!u.photo.startsWith("data:image/"))return "";const i=el("img");i.src=u.photo;i.alt=u.name;return i};
+const shrink=async file=>{
+ const i=new Image();i.src=URL.createObjectURL(file);await i.decode();
+ const s=Math.min(i.width,i.height),c=document.createElement("canvas");c.width=c.height=400;
+ c.getContext("2d").drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,400,400);
+ return c.toDataURL("image/jpeg",0.7);
+};
+let filt={g:"",min:18,max:99};
+
+edit=()=>{
+ clear();
+ const p=profile||{},n=field("Нэр"),a=field("Нас (18+)","number"),b=el("textarea"),f=field("","file");
+ const g=pick([["","Хүйс сонгох"],["m","Эрэгтэй"],["f","Эмэгтэй"]],p.gender||"");
+ n.value=p.name||"";a.value=p.age||"";b.value=p.bio||"";b.placeholder="Өөрийн тухай";f.accept="image/*";
+ add(app,pic(p),el("div","Профайл зураг"),f,n,a,g,b,btn("Хадгалах",async()=>{
+  const d={name:n.value.trim(),age:Number(a.value),bio:b.value.trim(),gender:g.value,
+   photo:f.files[0]?await shrink(f.files[0]):p.photo||""};
+  if(!d.name||!d.gender||!Number.isInteger(d.age)||d.age<18)return alert("Нэр, хүйс, насаа оруулна уу (18+).");
+  await db.doc("users/"+me).set(d);profile=d;home();
+ }),btn("Гарах",()=>auth.signOut(),"alt"));
+};
+
+home=async only=>{
+ clear();
+ add(app,add(el("nav"),btn("Танилцах",()=>home()),btn("Чат",()=>home(true)),btn("Профайл",edit,"alt")));
+ if(!only){
+  const g=pick([["","Бүгд"],["m","Эрэгтэй"],["f","Эмэгтэй"]],filt.g),lo=field("Нас доод","number"),hi=field("Нас дээд","number");
+  lo.value=filt.min;hi.value=filt.max;
+  add(app,g,add(el("div","","row"),lo,hi),btn("Шүүх",()=>{filt={g:g.value,min:Number(lo.value)||18,max:Number(hi.value)||99};home()},"alt"));
+ }
+ const [users,liked,likedMe,blocked,blockedMe]=await Promise.all([
+  db.collection("users").limit(100).get(),
+  ids("likes","from","to"),ids("likes","to","from"),
+  ids("blocks","from","to"),ids("blocks","to","from")]);
+ let count=0;
+ users.forEach(doc=>{
+  const id=doc.id,u=doc.data();
+  if(id===me||blocked.has(id)||blockedMe.has(id))return;
+  if(only?!(liked.has(id)&&likedMe.has(id)):liked.has(id)||(filt.g&&u.gender!==filt.g)||u.age<filt.min||u.age>filt.max)return;
+  count++;
+  add(app,add(el("div","","card"),pic(u),el("b",u.name+", "+u.age),el("div",u.bio),
+   only?btn("Чатлах",()=>chat(id,u)):btn("❤️ Таалагдлаа",async()=>{
+    await db.doc("likes/"+me+"_"+id).set({from:me,to:id});
+    if(likedMe.has(id))alert("Та хоёр бие биедээ таалагдлаа!");
+    home();
+   }),
+   add(el("div","","row"),
+    btn("Блоклох",async()=>{if(confirm("Блоклох уу?")){await db.doc("blocks/"+me+"_"+id).set({from:me,to:id});home(only)}},"alt"),
+    btn("Мэдээлэх",async()=>{const r=prompt("Юу болсон бэ?");if(r){await db.collection("reports").add({from:me,to:id,reason:r});alert("Илгээлээ.")}},"alt"))));
+ });
+ if(!count)add(app,el("p",only?"Харилцан таалагдсан хүн алга.":"Тохирох хүн алга."));
+};
+</script>
+
