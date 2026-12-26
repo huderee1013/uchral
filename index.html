@@ -1,1 +1,118 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Учрал</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:440px;padding:16px;background:#eef2fb;color:#17204a;font:16px/1.5 system-ui,sans-serif}
+h1{color:#d6246e;margin:0 0 12px}
+input,textarea,button{font:inherit;width:100%;padding:11px;margin:4px 0;border-radius:12px;border:1px solid #8b93b8}
+button{background:#d6246e;color:#fff;border:0;font-weight:600}
+button.alt{background:#17204a}
+.card{background:#fff;border-radius:18px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+nav,.row{display:flex;gap:8px}
+.msg{background:#fff;border-radius:14px;padding:8px 12px;margin:6px 40px 6px 0}
+.me{background:#ffd166;margin:6px 0 6px 40px}
+</style>
+</head>
+<body>
+<h1>Учрал</h1>
+<div id="app">Ачаалж байна…</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+ apiKey:"AIzaSyBG4U1qYuhyrMHZwXKElkCjwosbv5STGB0",
+ authDomain:"uchral-672ad.firebaseapp.com",
+ projectId:"uchral-672ad",
+ storageBucket:"uchral-672ad.firebasestorage.app",
+ messagingSenderId:"262463939336",
+ appId:"1:262463939336:web:344631a66cc343fc8082bd"
+});
+const auth=firebase.auth(),db=firebase.firestore(),app=document.getElementById("app");
+let me,profile,stop;
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const add=(p,...c)=>{p.append(...c);return p};
+const btn=(t,fn,cls)=>{const b=el("button",t,cls);b.type="button";b.onclick=()=>Promise.resolve(fn()).catch(fail);return b};
+const field=(ph,type="text")=>{const i=el("input");i.placeholder=ph;i.type=type;return i};
+const fail=e=>alert("Алдаа: "+e.message);
+const clear=()=>{if(stop){stop();stop=null}app.textContent=""};
 
+function login(){
+ clear();
+ const m=field("И-мэйл","email"),p=field("Нууц үг (6+ тэмдэгт)","password");
+ add(app,btn("Google-ээр нэвтрэх",()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())),m,p,
+  btn("Нэвтрэх",()=>auth.signInWithEmailAndPassword(m.value,p.value),"alt"),
+  btn("Шинээр бүртгүүлэх",()=>auth.createUserWithEmailAndPassword(m.value,p.value),"alt"));
+}
+function edit(){
+ clear();
+ const n=field("Нэр"),a=field("Нас (18+)","number"),b=el("textarea");
+ b.placeholder="Өөрийн тухай";
+ if(profile){n.value=profile.name;a.value=profile.age;b.value=profile.bio}
+ add(app,n,a,b,btn("Хадгалах",async()=>{
+  const d={name:n.value.trim(),age:Number(a.value),bio:b.value.trim()};
+  if(!d.name||!Number.isInteger(d.age)||d.age<18)return alert("Нэрээ оруулна уу. Зөвхөн 18 ба түүнээс дээш насныхан.");
+  await db.doc("users/"+me).set(d);profile=d;home();
+ }),btn("Гарах",()=>auth.signOut(),"alt"));
+}
+async function ids(col,key,other){
+ const s=await db.collection(col).where(key,"==",me).get();
+ return new Set(s.docs.map(d=>d.data()[other]));
+}
+async function home(onlyMatches){
+ clear();
+ add(app,add(el("nav"),btn("Танилцах",()=>home()),btn("Чат",()=>home(true)),btn("Профайл",edit,"alt")));
+ const [users,liked,likedMe,blocked,blockedMe]=await Promise.all([
+  db.collection("users").limit(100).get(),
+  ids("likes","from","to"),ids("likes","to","from"),
+  ids("blocks","from","to"),ids("blocks","to","from")]);
+ let count=0;
+ users.forEach(doc=>{
+  const id=doc.id,u=doc.data(),match=liked.has(id)&&likedMe.has(id);
+  if(id===me||blocked.has(id)||blockedMe.has(id))return;
+  if(onlyMatches?!match:liked.has(id))return;
+  count++;
+  const card=add(el("div","","card"),el("b",u.name+", "+u.age),el("div",u.bio));
+  add(card,onlyMatches?btn("Чатлах",()=>chat(id,u)):btn("Таалагдлаа",async()=>{
+   await db.doc("likes/"+me+"_"+id).set({from:me,to:id});
+   if(likedMe.has(id))alert("Та хоёр бие биедээ таалагдлаа!");
+   home();
+  }));
+  add(card,add(el("div","","row"),
+   btn("Блоклох",async()=>{if(confirm("Блоклох уу?")){await db.doc("blocks/"+me+"_"+id).set({from:me,to:id});home(onlyMatches)}},"alt"),
+   btn("Мэдээлэх",async()=>{const r=prompt("Юу болсон бэ?");if(r){await db.collection("reports").add({from:me,to:id,reason:r});alert("Илгээлээ.")}},"alt")));
+  add(app,card);
+ });
+ if(!count)add(app,el("p",onlyMatches?"Харилцан таалагдсан хүн алга.":"Одоогоор шинэ хүн алга."));
+}
+function chat(id,u){
+ clear();
+ const ref=db.collection("chats/"+[me,id].sort().join("_")+"/messages");
+ const list=el("div"),text=field("Зурвас");
+ add(app,btn("Буцах",()=>home(true),"alt"),el("h2",u.name),list,text,btn("Илгээх",async()=>{
+  const t=text.value.trim();if(!t)return;
+  text.value="";
+  await ref.add({from:me,text:t,at:firebase.firestore.FieldValue.serverTimestamp()});
+ }));
+ stop=ref.orderBy("at").limitToLast(100).onSnapshot(s=>{
+  list.textContent="";
+  s.forEach(d=>add(list,el("div",d.data().text,d.data().from===me?"msg me":"msg")));
+  scrollTo(0,document.body.scrollHeight);
+ },fail);
+}
+auth.onAuthStateChanged(async user=>{
+ if(!user){profile=null;return login()}
+ me=user.uid;
+ try{
+  const d=await db.doc("users/"+me).get();
+  profile=d.data();
+  profile?await home():edit();
+ }catch(e){fail(e)}
+});
+</script>
+</body>
+</html>
