@@ -116,3 +116,18 @@ auth.onAuthStateChanged(async user=>{
 </script>
 </body>
 </html>
+<script>
+const oldChat=chat;
+chat=(id,u)=>{
+ oldChat(id,u);
+ app.querySelector("h2").after(btn("📹 Видео дуудлага",async()=>{
+  const link="https://meet.jit.si/uchral-"+crypto.randomUUID();
+  await db.collection("chats/"+[me,id].sort().join("_")+"/messages")
+   .add({from:me,text:link,at:firebase.firestore.FieldValue.serverTimestamp()});
+ }));
+};
+app.addEventListener("click",e=>{
+ const t=e.target.textContent;
+ if(e.target.classList.contains("msg")&&t.startsWith("https://meet.jit.si/"))location.href=t;
+});
+</script>
