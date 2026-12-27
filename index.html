@@ -241,4 +241,65 @@ home=async only=>{
  app.querySelector("nav").after(stories);
 };
 </script>
+<script>
+document.head.insertAdjacentHTML("beforeend",`<style>
+.top,.bar{display:flex;gap:8px;align-items:center;position:sticky;background:#000;z-index:4;padding:6px 0}
+.top{top:0}.bar{bottom:0}
+.top b{flex:1}
+.top button,.bar button{width:44px;height:44px;flex:none;padding:0}
+.bar input{flex:1;min-width:0}
+.msg{width:fit-content;max-width:75%;border-radius:22px;overflow-wrap:anywhere}
+.me{margin-left:auto!important;margin-right:0;background:linear-gradient(#a13bd6,#6b3cf0)!important;color:#fff}
+.msg img{max-width:100%;border-radius:14px;display:block}
+.msg audio{width:220px;max-width:100%;display:block}
+</style>`);
+chat=(id,u)=>{
+ clear();
+ const ref=db.collection("chats/"+[me,id].sort().join("_")+"/messages");
+ const send=(text,media="")=>ref.add({from:me,text,media,at:firebase.firestore.FieldValue.serverTimestamp()});
+ const call=audio=>send("https://meet.jit.si/uchral-"+crypto.randomUUID()+(audio?"#config.startWithVideoMuted=true":""));
+ const list=el("div"),text=field("Зурвас..."),file=field("","file");
+ file.accept="image/*";file.hidden=true;
+ file.onchange=async()=>{
+  try{
+   const i=new Image();i.src=URL.createObjectURL(file.files[0]);await i.decode();
+   const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement("canvas");
+   c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);
+   await send("📷",c.toDataURL("image/jpeg",0.7));file.value="";
+  }catch(e){fail(e)}
+ };
+ let rec,timer,left=false;
+ const mic=btn("🎤",async()=>{
+  if(rec&&rec.state==="recording")return rec.stop();
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const parts=[];rec=new MediaRecorder(stream,{audioBitsPerSecond:32000});
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{
+   clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());mic.textContent="🎤";
+   if(left)return;
+   const r=new FileReader();
+   r.onload=()=>r.result.length<900000?send("🎤",r.result).catch(fail):alert("Бичлэг хэт урт байна.");
+   r.readAsDataURL(new Blob(parts,{type:rec.mimeType}));
+  };
+  rec.start();mic.textContent="⏹";timer=setTimeout(()=>rec.stop(),30000);
+ });
+ const go=async()=>{const t=text.value.trim();if(t){text.value="";await send(t)}};
+ text.onkeydown=e=>{if(e.key==="Enter")go().catch(fail)};
+ add(app,add(el("div","","top"),btn("‹",()=>home(true),"alt"),el("b",u.name),btn("📞",()=>call(true),"alt"),btn("📹",()=>call(false),"alt")),
+  list,add(el("div","","bar"),btn("🖼",()=>file.click(),"alt"),text,mic,btn("➤",go)),file);
+ const seen=new Map();
+ const off=ref.orderBy("at").limitToLast(50).onSnapshot(s=>{
+  list.replaceChildren(...s.docs.map(doc=>{
+   if(seen.has(doc.id))return seen.get(doc.id);
+   const d=doc.data(),m=d.media||"",box=el("div","",d.from===me?"msg me":"msg");
+   if(m.startsWith("data:image/")){const i=el("img");i.src=m;box.append(i)}
+   else if(m.startsWith("data:audio/")){const a=el("audio");a.src=m;a.controls=true;box.append(a)}
+   else box.textContent=d.text;
+   seen.set(doc.id,box);return box;
+  }));
+  scrollTo(0,document.body.scrollHeight);
+ },fail);
+ stop=()=>{off();left=true;if(rec&&rec.state==="recording")rec.stop()};
+};
+</script>
 
