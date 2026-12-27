@@ -365,4 +365,89 @@ home=async only=>{
  search.oninput=()=>[...list.children].forEach(i=>i.hidden=!i.textContent.toLowerCase().includes(search.value.toLowerCase()));
 };
 </script>
+<script>
+document.head.insertAdjacentHTML("beforeend",`<style>
+.inchat h1{display:none}
+.chead,.cbar{display:flex;align-items:center;gap:6px;position:sticky;background:#000;z-index:6;padding:8px 0}
+.chead{top:0}.cbar{bottom:0}
+.chead button,.cbar button{width:38px;flex:none;background:none;padding:4px 0;margin:0;font-size:22px}
+.who{flex:1;min-width:0}.who small{display:block;color:#999}
+.chead .ava{width:44px!important;height:44px}
+.cbar input{flex:1;min-width:0;background:#2c2c32;color:#fff;border-radius:99px}
+.feed{min-height:65vh;display:flex;flex-direction:column;justify-content:flex-end}
+.ln{display:flex;align-items:flex-end;gap:8px;margin:3px 0}
+.ln .ava{width:28px!important;height:28px;font-size:13px;flex:none}
+.bub{background:#2c2c32;border-radius:20px;padding:9px 13px;max-width:75%;overflow-wrap:anywhere}
+.mine{justify-content:flex-end}.mine .bub{background:#d6246e}
+.bub img{max-width:100%;border-radius:14px;display:block}
+.bub audio{width:210px;max-width:100%;display:block}
+.bub button{background:none;padding:2px;margin:0}
+.when{text-align:center;color:#999;font-size:13px;margin:12px 0}
+</style>`);
+chat=(id,u)=>{
+ clear();document.body.classList.add("inchat");
+ const ref=db.collection("chats/"+[me,id].sort().join("_")+"/messages");
+ const send=(text,media="")=>ref.add({from:me,text,media,at:firebase.firestore.FieldValue.serverTimestamp()});
+ const call=a=>send("https://meet.jit.si/uchral-"+crypto.randomUUID()+(a?"#config.startWithVideoMuted=true":""));
+ const face=()=>{const p=u.photo&&u.photo.startsWith("data:image/"),a=el(p?"img":"div",p?"":u.name[0],"ava");if(p)a.src=u.photo;return a};
+ const picker=cam=>{
+  const f=field("","file");f.accept="image/*";f.hidden=true;if(cam)f.capture="environment";
+  f.onchange=async()=>{
+   try{
+    const i=new Image();i.src=URL.createObjectURL(f.files[0]);await i.decode();
+    const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement("canvas");
+    c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);
+    f.value="";await send("📷",c.toDataURL("image/jpeg",0.7));
+   }catch(e){fail(e)}
+  };
+  return f;
+ };
+ const cam=picker(true),gal=picker(false),text=field("Aa"),feed=el("div","","feed");
+ let rec,timer,left=false;
+ const mic=btn("🎤",async()=>{
+  if(rec&&rec.state==="recording")return rec.stop();
+  const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
+  rec=new MediaRecorder(st,{audioBitsPerSecond:32000});
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{
+   clearTimeout(timer);st.getTracks().forEach(t=>t.stop());mic.textContent="🎤";
+   if(left)return;
+   const r=new FileReader();r.onload=()=>send("🎤",r.result).catch(fail);
+   r.readAsDataURL(new Blob(parts,{type:rec.mimeType}));
+  };
+  rec.start();mic.textContent="⏹";timer=setTimeout(()=>rec.stop(),30000);
+ });
+ const go=async()=>{const t=text.value.trim();text.value="";ok.textContent="👍";await send(t||"👍")};
+ const ok=btn("👍",go);
+ text.oninput=()=>ok.textContent=text.value.trim()?"➤":"👍";
+ text.onkeydown=e=>{if(e.key==="Enter"&&text.value.trim())go().catch(fail)};
+ const who=add(el("div","","who"),el("b",u.name),el("small",Date.now()-(u.seen||0)<120000?"Идэвхтэй байна":""));
+ add(app,add(el("div","","chead"),btn("‹",()=>home(true)),face(),who,btn("📞",()=>call(true)),btn("📹",()=>call(false))),
+  feed,add(el("div","","cbar"),btn("📷",()=>cam.click()),btn("🖼",()=>gal.click()),mic,text,ok),cam,gal);
+ const bottom=()=>scrollTo(0,document.body.scrollHeight);
+ const off=ref.orderBy("at").limitToLast(50).onSnapshot(s=>{
+  let prev=0;feed.textContent="";
+  s.forEach(doc=>{
+   const d=doc.data({serverTimestamps:"estimate"}),t=d.at.toMillis(),m=d.media||"",b=el("div","","bub");
+   if(t-prev>900000)feed.append(el("div",new Date(t).toTimeString().slice(0,5),"when"));
+   prev=t;
+   if(m.startsWith("data:image/")){const i=el("img");i.src=m;i.onload=bottom;b.append(i)}
+   else if(m.startsWith("data:audio/")){const a=el("audio");a.src=m;a.controls=true;b.append(a)}
+   else if(d.text.startsWith("https://meet.jit.si/"))b.append(btn("📞 Дуудлагад орох",()=>{location.href=d.text}));
+   else b.textContent=d.text;
+   const ln=add(el("div","",d.from===me?"ln mine":"ln"),b);
+   if(d.from!==me)ln.prepend(face());
+   feed.append(ln);
+  });
+  bottom();
+ },fail);
+ stop=()=>{
+  off();left=true;if(rec&&rec.state==="recording")rec.stop();
+  document.body.classList.remove("inchat");
+  try{localStorage.setItem("r_"+me+"_"+id,Date.now())}catch(e){}
+ };
+};
+</script>
+
+
 
