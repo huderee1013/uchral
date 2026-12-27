@@ -448,6 +448,77 @@ chat=(id,u)=>{
  };
 };
 </script>
+<script>
+document.head.insertAdjacentHTML("beforeend",`<style>
+nav button{font-size:14px;padding:10px 2px}
+.compose,.phead{display:flex;gap:10px;align-items:center}
+.compose button{margin:0}
+.tales{display:flex;gap:8px;overflow-x:auto;padding:10px 0}
+.tale{flex:none;width:105px;height:170px;border-radius:16px;background:#d6246e center/cover;display:flex;align-items:flex-end;padding:8px;font-weight:700;text-shadow:0 1px 4px #000}
+.post{background:#17171b;border-radius:20px;padding:12px;margin:12px 0;overflow-wrap:anywhere}
+.post>img{width:100%;border-radius:14px}
+.phead b{flex:1}.phead button{width:auto;background:none;margin:0}
+.view{position:fixed;inset:0;z-index:20;background:#000 center/contain no-repeat}
+</style>`);
+const photo=()=>new Promise(done=>{
+ const f=field("","file");f.accept="image/*";
+ f.onchange=async()=>{
+  try{
+   const i=new Image();i.src=URL.createObjectURL(f.files[0]);await i.decode();
+   const s=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement("canvas");
+   c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);
+   done(c.toDataURL("image/jpeg",0.7));
+  }catch(e){fail(e)}
+ };
+ f.click();
+});
+const ok=s=>s&&s.startsWith("data:image/");
+const save=(col,text,img)=>db.collection(col).add({from:me,name:profile.name,text,img,at:Date.now()});
+let wall;
+const addNav=()=>{const n=app.querySelector("nav");if(n)n.prepend(btn("Нүүр",()=>wall(),"alt"))};
+wall=async()=>{
+ clear();
+ const nav=add(el("nav"),btn("Нүүр",()=>wall(),"on"),btn("Танилцах",()=>home()),btn("Чат",()=>home(true),"alt"),btn("Профайл",edit,"alt"));
+ const text=el("textarea"),tales=el("div","","tales"),list=el("div","","");
+ text.placeholder="Юу бодож байна, "+profile.name+"?";
+ let img="";
+ const pickBtn=btn("🖼 Зураг",async()=>{img=await photo();pickBtn.textContent="✅ Зураг"},"alt");
+ add(app,nav,text,add(el("div","","compose"),pickBtn,btn("Нийтлэх",async()=>{
+  if(!text.value.trim()&&!img)return;
+  await save("posts",text.value.trim(),img);wall();
+ })),tales,list);
+ const mine=el("div","＋ Story","tale");
+ mine.onclick=async()=>{await save("stories","",await photo()).catch(fail);wall()};
+ tales.append(mine);
+ const get=c=>db.collection(c).orderBy("at","desc").limit(20).get();
+ const [p,s,b1,b2]=await Promise.all([get("posts"),get("stories"),ids("blocks","from","to"),ids("blocks","to","from")]);
+ const seen=d=>!b1.has(d.from)&&!b2.has(d.from);
+ s.forEach(doc=>{
+  const d=doc.data();
+  if(!seen(d)||!ok(d.img)||Date.now()-d.at>86400000)return;
+  const t=el("div",d.name,"tale");t.style.backgroundImage=`url("${d.img}")`;
+  t.onclick=()=>{const v=el("div","","view");v.style.backgroundImage=t.style.backgroundImage;v.onclick=()=>v.remove();document.body.append(v)};
+  tales.append(t);
+ });
+ p.forEach(doc=>{
+  const d=doc.data();if(!seen(d))return;
+  const act=d.from===me
+   ?btn("🗑",async()=>{if(confirm("Устгах уу?")){await doc.ref.delete();wall()}})
+   :btn("⚑",async()=>{const r=prompt("Мэдээлэх шалтгаан:");if(r){await db.collection("reports").add({from:me,to:d.from,reason:r+" (пост "+doc.id+")"});alert("Илгээлээ.")}});
+  const card=add(el("div","","post"),add(el("div","","phead"),el("b",d.name),el("small",new Date(d.at).toLocaleDateString()),act),el("p",d.text));
+  if(ok(d.img)){const i=el("img");i.src=d.img;card.append(i)}
+  list.append(card);
+ });
+};
+const basePage=home,baseEdit=edit;
+let first=true;
+home=async only=>{
+ if(first&&only===undefined){first=false;return wall()}
+ first=false;
+ const done=basePage(only);addNav();await done;
+};
+edit=()=>{baseEdit();app.prepend(btn("‹ Нүүр",()=>wall(),"alt"))};
+</script>
 
 
 
